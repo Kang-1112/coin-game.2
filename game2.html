@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>코인 게임 (룰렛 + 사다리)</title>
+</head>
+
+<body style="text-align:center; font-family:Arial; background:#111; color:white; margin:0; padding:18px;">
+  <h1 style="margin:8px 0 6px;">🎰 코인 게임</h1>
+  <h2 id="coinDisplay" style="margin:6px 0 14px;">0 코인</h2>
+
+  <button id="startBtn" onclick="giveStartCoins()"
+    style="font-size:18px; padding:10px 16px;">
+    🎁 첫 자금 받기
+  </button>
+
+  <div style="position:absolute; top:10px; right:10px; text-align:right;">
+
+  <button id="supportBtn" onclick="giveSupport()"
+  style="font-size:13px; padding:6px 10px; margin-bottom:5px;">
+  🎁 지원금
+</button>
+<br>
+<button id="bankruptBtn" onclick="giveBankrupt()"
+  style="font-size:13px; padding:6px 10px;">
+  💀 파산지원
+</button>
+
+</div>
+
+  <hr style="margin:18px 0; border:0; border-top:1px solid #333;">
+
+  <!-- 게임 선택 -->
+  <div id="gameSelect">
+    <h3 style="margin:10px 0;">🎮 게임 선택</h3>
+    <button id="roulettePickBtn" onclick="selectGame('roulette')" style="padding:10px 14px; margin:0 6px;">룰렛</button>
+    <button id="ladderPickBtn" onclick="selectGame('ladder')" style="padding:10px 14px; margin:0 6px;">사다리</button>
+  </div>
+
+  <!-- 배팅 -->
+  <div id="betSection" style="display:none; margin-top:16px;">
+    <h3 style="margin:10px 0;">💰 배팅 금액</h3>
+    <input type="number" id="betInput" placeholder="최소 5000코인"
+      style="padding:10px; font-size:16px; width:220px; border-radius:10px; border:1px solid #444; background:#0b0b0b; color:white;"/>
+  </div>
+
+  <!-- 룰렛 -->
+  <div id="rouletteSection" style="display:none; margin-top:16px;">
+    <h3 style="margin:10px 0;">🎯 룰렛 - 색 선택</h3>
+
+    <div style="display:flex; justify-content:center; gap:28px; margin-top:10px;">
+      <div id="redBox" onclick="selectRouletteColor('red')"
+        style="width:120px; height:120px; background:#e11; cursor:pointer; border:5px solid white; border-radius:18px;"></div>
+
+      <div id="blackBox" onclick="selectRouletteColor('black')"
+        style="width:120px; height:120px; background:#000; cursor:pointer; border:5px solid white; border-radius:18px;"></div>
+    </div>
+
+    <div style="margin-top:12px;">
+      <button id="spinBtn" onclick="playRoulette()" disabled style="padding:10px 14px;">
+        룰렛 돌리기
+      </button>
+    </div>
+  </div>
+
+  <!-- 사다리 -->
+  <div id="ladderSection" style="display:none; margin-top:16px;">
+    <h3 style="margin:10px 0;">🪜 사다리 - 출발지 선택</h3>
+
+    <div id="startChoices" style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:10px;"></div>
+
+    <div style="margin-top:12px;">
+      <button id="ladderStartBtn" onclick="startLadder()" disabled style="padding:10px 14px;">
+        시작하기
+      </button>
+    </div>
+
+    <!-- 출발 선택 전엔 가려져있다가 시작 누르면 나타남 -->
+    <div id="ladderCanvasWrap" style="display:none; margin-top:16px;">
+      <canvas id="ladderCanvas" width="360" height="520"
+        style="background:#0d0d0d; border-radius:18px; border:1px solid #333;"></canvas>
+    </div>
+  </div>
+
+  <h3 id="resultText" style="min-height:28px; margin-top:16px;"></h3>
+
+  <!-- ✅ 자동 종료 대신: 결과가 끝나면 이 버튼이 나타남 -->
+  <button id="backBtn" onclick="resetToMenu()"
+    style="display:none; padding:10px 16px; margin-top:10px;
+    background:#00ffcc; color:black; border:none; border-radius:10px; font-weight:bold;">
+    돌아가기
+  </button>
+
+<script>
+/* =========================
+   0) 코인 + 저장
+========================= */
+let coins = localStorage.getItem("coins");
+const coinDisplay = document.getElementById("coinDisplay");
+const startBtn = document.getElementById("startBtn");
+const backBtn = document.getElementById("backBtn");
+
+if (coins) {
+  coins = parseInt(coins, 10);
+  coinDisplay.innerText = coins + " 코인";
+  startBtn.style.display = "none";
+} else {
+  coins = 0;
+  coinDisplay.innerText = "0 코인";
+}
+
+function updateCoins() {
+  localStorage.setItem("coins", coins);
+  coinDisplay.innerText = coins + " 코인";
+}
+
+function giveStartCoins() {
+  // 이미 있으면(버튼이 보일 일은 없지만) 안전장치
+  if (localStorage.getItem("coins")) return;
+
+  startBtn.disabled = true;
+
+  const duration = 2000;  // 2초 랜덤 스핀
+  const intervalTime = 50;
+  let elapsed = 0;
+  let finalValue = 0;
+
+  const spin = setInterval(() => {
+    finalValue = Math.floor(Math.random() * 50001) + 50000; // 50,000~100,000
+    coinDisplay.innerText = finalValue + " 코인";
+    elapsed += intervalTime;
+
+    if (elapsed >= duration) {
+      clearInterval(spin);
+      coins = finalValue;
+      updateCoins();
+      startBtn.style.display = "none";
+    }
+  }, intervalTime);
+}
+
+function getBet() {
+  const bet = parseInt(document.getElementById("betInput").value, 10);
+  if (!coins || coins <= 0) { alert("먼저 코인을 받아주세요!"); return null; }
+  if (!bet || bet < 5000) { alert("최소 5000코인 이상 배팅하세요."); return null; }
+  if (bet > coins) { alert("코인이 부족합니다."); return null; }
+  return bet;
+}
+
+/* =========================
+   지원금 시스템 (하루 리셋 + 버튼 색 + 남은시간)
+========================= */
+
+const SUPPORT_COOLDOWN = 3600000;
+
+function todayKey() {
+  return new Date().toDateString();
+}
+
+function checkDailyReset() {
+
+  const savedDay = localStorage.getItem("supportDay");
+  const today = todayKey();
+
+  if (savedDay !== today) {
+    localStorage.setItem("supportDay", today);
+    localStorage.setItem("supportCount", "0");
+    localStorage.removeItem("bankruptUsed");
+  }
+}
+
+function formatTime(ms) {
+
+  const sec = Math.floor(ms / 1000);
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+
+  return m + "분 " + s + "초";
+}
+
+
+function giveSupport() {
+
+  checkDailyReset();
+
+  const now = Date.now();
+  const lastTime = Number(localStorage.getItem("supportTime") || "0");
+  const count = Number(localStorage.getItem("supportCount") || "0");
+
+  if (count >= 3) {
+    alert("오늘 지원금은 모두 받았습니다.");
+    updateSupportButtons();
+    return;
+  }
+
+  if (lastTime && now - lastTime < SUPPORT_COOLDOWN) {
+    alert("아직 받을 수 없습니다.");
+    updateSupportButtons();
+    return;
+  }
+
+  const amount = Math.floor(Math.random() * 20001) + 10000;
+
+  coins += amount;
+  updateCoins();
+
+  localStorage.setItem("supportTime", String(now));
+  localStorage.setItem("supportCount", String(count + 1));
+
+  alert("지원금 +" + amount + " 코인 지급!");
+
+  updateSupportButtons();
+}
+
+
+function giveBankrupt() {
+
+  checkDailyReset();
+
+  if (coins > 0) {
+    alert("코인이 0일 때만 가능합니다.");
+    updateSupportButtons();
+    return;
+  }
+
+  const used = localStorage.getItem("bankruptUsed");
+
+  if (used) {
+    alert("오늘 이미 받았습니다.");
+    updateSupportButtons();
+    return;
+  }
+
+  const amount = Math.floor(Math.random() * 50001) + 50000;
+
+  coins += amount;
+  updateCoins();
+
+  localStorage.setItem("bankruptUsed", "true");
+
+  alert("파산 지원 +" + amount);
+
+  updateSupportButtons();
+}
+
+
+function updateSupportButtons() {
+
+  checkDailyReset();
+
+  const supportBtn = document.getElementById("supportBtn");
+  const bankruptBtn = document.getElementById("bankruptBtn");
+
+  if (!supportBtn || !bankruptBtn) return;
+
+  const now = Date.now();
+  const lastTime = Number(localStorage.getItem("supportTime") || "0");
+  const count = Number(localStorage.getItem("supportCount") || "0");
+
+  let available = true;
+  let remainText = "";
+
+  if (count >= 3) {
+    available = false;
+    remainText = " 종료";
+  }
+
+  if (lastTime && now - lastTime < SUPPORT_COOLDOWN) {
+    available = false;
+    const remain = SUPPORT_COOLDOWN - (now - lastTime);
+    remainText = " (" + formatTime(remain) + ")";
+  }
+
+  supportBtn.innerText = "🎁 지원금 " + (3 - count) + "/3" + remainText;
+
+  if (available) {
+    supportBtn.style.background = "#2ecc71";
+  } else {
+    supportBtn.style.background = "#e74c3c";
+  }
+
+  supportBtn.style.color = "white";
+
+
+  const bankruptUsed = localStorage.getItem("bankruptUsed");
+
+  if (coins === 0 && !bankruptUsed) {
+    bankruptBtn.style.background = "#2ecc71";
+    bankruptBtn.innerText = "💀 파산지원 가능";
+  } else {
+
+    bankruptBtn.style.background = "#e74c3c";
+
+    if (bankruptUsed) {
+      bankruptBtn.innerText = "💀 오늘 사용됨";
+    } else {
+      bankruptBtn.innerText = "💀 코인 0 필요";
+    }
+  }
+
+  bankruptBtn.style.color = "white";
+}
+
+
+setInterval(updateSupportButtons, 1000);
+updateSupportButtons();
+
+/* =========================
+   2) 룰렛 (네온 점멸 3초, 빠르게)
+========================= */
+let rouletteSelectedColor = null;
+let rouletteBusy = false;
+
+const redBox = document.getElementById("redBox");
+const blackBox = document.getElementById("blackBox");
+const spinBtn = document.getElementById("spinBtn");
+
+function resetRouletteState() {
+  rouletteSelectedColor = null;
+  rouletteBusy = false;
+  spinBtn.disabled = true;
+  redBox.style.borderColor = "white";
+  blackBox.style.borderColor = "white";
+}
+
+function selectRouletteColor(color) {
+  if (rouletteBusy) return;
+  rouletteSelectedColor = color;
+
+  redBox.style.borderColor = (color === "red") ? "lime" : "white";
+  blackBox.style.borderColor = (color === "black") ? "lime" : "white";
+
+  spinBtn.disabled = false;
+}
+
+function playRoulette() {
+  if (rouletteBusy) return;
+
+  const bet = getBet();
+  if (bet === null) return;
+  if (!rouletteSelectedColor) { alert("색을 먼저 선택하세요!"); return; }
+
+  hideBackButton();
+  rouletteBusy = true;
+  spinBtn.disabled = true;
+
+  // 배팅 먼저 차감
+  coins -= bet;
+  updateCoins();
+
+  const duration = 3000;   // 3초
+  const intervalTime = 40; // 빠르게
+  let elapsed = 0;
+
+  const spin = setInterval(() => {
+    redBox.style.borderColor = "white";
+    blackBox.style.borderColor = "white";
+    if (Math.random() < 0.5) redBox.style.borderColor = "lime";
+    else blackBox.style.borderColor = "lime";
+
+    elapsed += intervalTime;
+
+    if (elapsed >= duration) {
+      clearInterval(spin);
+
+      // 결과 확정 (0/1)
+      const r = Math.floor(Math.random() * 2);
+      const result = (r === 0) ? "red" : "black";
+
+      redBox.style.borderColor = "white";
+      blackBox.style.borderColor = "white";
+      if (result === "red") redBox.style.borderColor = "lime";
+      else blackBox.style.borderColor = "lime";
+
+      if (result === rouletteSelectedColor) {
+        coins += bet * 2;
+        document.getElementById("resultText").innerText =
+          "🎉 룰렛 성공! 결과: " + (result === "red" ? "빨강" : "검정");
+      } else {
+        document.getElementById("resultText").innerText =
+          "💀 룰렛 실패! 결과: " + (result === "red" ? "빨강" : "검정");
+      }
+
+      updateCoins();
+      rouletteBusy = false;
+
+      // ✅ 자동 종료 X → 버튼으로 돌아가기
+      showBackButton();
+    }
+  }, intervalTime);
+}
+
+/* =========================
+   3) 사다리 (랜덤 가로줄, 네온 경로+구슬, 라벨 ❓)
+========================= */
+let ladderBusy = false;
+let ladderStartIndex = null; // 0~4
+let ladderRungs = [];        // rows x 4 (0-1,1-2,2-3,3-4)
+let ladderLabels = [];       // ["3배","원금","0.5배","0.5배","0배"] shuffled
+
+const startChoices = document.getElementById("startChoices");
+const ladderStartBtn = document.getElementById("ladderStartBtn");
+const canvas = document.getElementById("ladderCanvas");
+const ctx = canvas.getContext("2d");
+
+// 평균 가로줄 ~10개 느낌: 7층에 각 층 2~3개
+const LADDER_ROWS = 7;
+
+function resetLadderState() {
+  ladderBusy = false;
+  ladderStartIndex = null;
+  ladderStartBtn.disabled = true;
+  ladderCanvasWrap.style.display = "none";
+  ladderRungs = [];
+  ladderLabels = [];
+
+  // 출발 버튼 하이라이트 제거
+  for (let i = 0; i < 5; i++) {
+    const b = document.getElementById("ladderStartPick_" + i);
+    if (b) b.style.outline = "none";
+  }
+}
+
+function showLadderStartChoices() {
+  startChoices.innerHTML = "";
+  for (let i = 0; i < 5; i++) {
+    const b = document.createElement("button");
+    b.id = "ladderStartPick_" + i;
+    b.textContent = (i + 1) + "번";
+    b.style.padding = "10px 12px";
+    b.style.borderRadius = "12px";
+    b.style.border = "1px solid #444";
+    b.style.background = "#0b0b0b";
+    b.style.color = "white";
+    b.onclick = () => pickLadderStart(i);
+    startChoices.appendChild(b);
+  }
+}
+
+function pickLadderStart(i) {
+  if (ladderBusy) return;
+  ladderStartIndex = i;
+  ladderStartBtn.disabled = false;
+
+  for (let k = 0; k < 5; k++) {
+    const b = document.getElementById("ladderStartPick_" + k);
+    if (!b) continue;
+    b.style.outline = (k === i) ? "3px solid lime" : "none";
+  }
+}
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+// 각 row마다 2~3개 가로줄(겹침 방지)
+function generateRungs(rows) {
+  const rungs = [];
+  for (let r = 0; r < rows; r++) {
+    const row = [false, false, false, false]; // 4칸 연결
+    const target = (Math.random() < 0.5) ? 2 : 3;
+
+    let placed = 0, attempts = 0;
+    while (placed < target && attempts < 80) {
+      attempts++;
+      const p = Math.floor(Math.random() * 4);
+      if (row[p]) continue;
+      if (p > 0 && row[p - 1]) continue;
+      if (p < 3 && row[p + 1]) continue;
+
+      row[p] = true;
+      placed++;
+    }
+    rungs.push(row);
+  }
+  return rungs;
+}
+
+function computeEndIndex(startIdx, rungs) {
+  let idx = startIdx;
+  for (let r = 0; r < rungs.length; r++) {
+    if (idx < 4 && rungs[r][idx]) idx++;
+    else if (idx > 0 && rungs[r][idx - 1]) idx--;
+  }
+  return idx;
+}
+
+function buildPathSegments(startIdx, rungs, xPos, yTop, stepY) {
+  const segs = [];
+  let idx = startIdx;
+  let y = yTop;
+
+  for (let r = 0; r < rungs.length; r++) {
+    // 아래로
+    segs.push({ type: "down", x1: xPos[idx], y1: y, x2: xPos[idx], y2: y + stepY });
+
+    const yRow = y + stepY;
+
+    if (idx < 4 && rungs[r][idx]) {
+      segs.push({ type: "horiz", x1: xPos[idx], y1: yRow, x2: xPos[idx + 1], y2: yRow });
+      idx++;
+    } else if (idx > 0 && rungs[r][idx - 1]) {
+      segs.push({ type: "horiz", x1: xPos[idx], y1: yRow, x2: xPos[idx - 1], y2: yRow });
+      idx--;
+    }
+    y = yRow;
+  }
+
+  // 마지막 아래로 조금 더
+  segs.push({ type: "down", x1: xPos[idx], y1: y, x2: xPos[idx], y2: y + stepY });
+  return segs;
+}
+
+// draw: 위에 출발(1~5), 아래에 도착(❓/배율), 기본 흰선, 진행경로만 네온, 네온구슬
+function drawLadder(xPos, stepY, rungs, labels, highlightSegments, ball, revealIndex) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const yStartLabels = 28;                 // 출발지 숫자
+  const yEndLabels   = canvas.height - 20; // 도착지(❓/배율)
+  const yLadderTop   = 60;
+  const yLadderBottom= canvas.height - 60;
+
+  ctx.textAlign = "center";
+  ctx.font = "14px Arial";
+
+  // 출발지 1~5
+  ctx.fillStyle = "white";
+  for (let i = 0; i < 5; i++) {
+    ctx.fillText(String(i + 1), xPos[i], yStartLabels);
+  }
+
+  // 기본 사다리(흰색)
+  ctx.strokeStyle = "white";
+  ctx.lineWidth = 2;
+
+  // 세로줄
+  for (let i = 0; i < 5; i++) {
+    ctx.beginPath();
+    ctx.moveTo(xPos[i], yLadderTop);
+    ctx.lineTo(xPos[i], yLadderBottom);
+    ctx.stroke();
+  }
+
+  // 가로줄
+  for (let r = 0; r < rungs.length; r++) {
+    const y = yLadderTop + (r + 1) * stepY;
+    for (let p = 0; p < 4; p++) {
+      if (rungs[r][p]) {
+        ctx.beginPath();
+        ctx.moveTo(xPos[p], y);
+        ctx.lineTo(xPos[p + 1], y);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // 네온 경로(하이라이트)
+  if (highlightSegments && highlightSegments.length > 0) {
+    ctx.save();
+    ctx.strokeStyle = "#00ffcc";
+    ctx.lineWidth = 4;
+    ctx.shadowColor = "#00ffcc";
+    ctx.shadowBlur = 16;
+
+    for (const seg of highlightSegments) {
+      ctx.beginPath();
+      ctx.moveTo(seg.x1, seg.y1);
+      ctx.lineTo(seg.x2, seg.y2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 네온 구슬
+  if (ball) {
+    ctx.save();
+    ctx.fillStyle = "#00ffcc";
+    ctx.shadowColor = "#00ffcc";
+    ctx.shadowBlur = 18;
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 도착지(진행 중엔 ❓, 끝나면 공개 / 도착칸 라임 강조)
+  for (let i = 0; i < 5; i++) {
+    if (ladderBusy) {
+      ctx.fillStyle = "white";
+      ctx.fillText("❓", xPos[i], yEndLabels);
+    } else {
+      ctx.fillStyle = (revealIndex === i) ? "lime" : "white";
+      ctx.fillText(labels[i], xPos[i], yEndLabels);
+    }
+  }
+}
+
+function startLadder() {
+  if (ladderBusy) return;
+
+  const bet = getBet();
+  if (bet === null) return;
+  if (ladderStartIndex === null) { alert("출발지를 먼저 선택하세요!"); return; }
+
+  hideBackButton();
+  ladderBusy = true;
+  ladderStartBtn.disabled = true;
+
+  // 배팅 먼저 차감
+  coins -= bet;
+  updateCoins();
+
+  // 도착지 배율(2안)
+  ladderLabels = shuffle(["3배", "원금", "0.5배", "0.5배", "0배"]);
+  ladderRungs = generateRungs(LADDER_ROWS);
+
+  ladderCanvasWrap.style.display = "block";
+
+  // 좌표 세팅
+  const xPos = [50, 120, 190, 260, 330];
+  const yTop = 60;
+  const yBottom = canvas.height - 60;
+  const stepY = (yBottom - yTop) / (LADDER_ROWS + 1);
+
+  // 이동 세그먼트
+  const segments = buildPathSegments(ladderStartIndex, ladderRungs, xPos, yTop, stepY);
+
+  // 애니메이션 상태
+  let segIndex = 0;
+  const highlighted = [];
+
+  // 시작 전 0.5초 정지(긴장감)
+  drawLadder(xPos, stepY, ladderRungs, ladderLabels, highlighted, { x: xPos[ladderStartIndex], y: yTop }, null);
+
+  setTimeout(() => {
+    animateNextSegment();
+  }, 500);
+
+  function animateNextSegment() {
+    if (segIndex >= segments.length) {
+      // 도착 처리
+      const endIndex = computeEndIndex(ladderStartIndex, ladderRungs);
+      const label = ladderLabels[endIndex];
+
+      // 라벨 공개
+      ladderBusy = false;
+
+      // 배율 계산
+      let multiplier = 0;
+      if (label === "3배") multiplier = 3;
+      else if (label === "원금") multiplier = 1;
+      else if (label === "0.5배") multiplier = 0.5;
+      else multiplier = 0;
+
+      const payout = Math.floor(bet * multiplier);
+      coins += payout;
+      updateCoins();
+
+      // 도착칸 강조해서 렌더
+      drawLadder(xPos, stepY, ladderRungs, ladderLabels, highlighted, null, endIndex);
+
+      // 도착 여운 0.4초 후 결과 출력
+      setTimeout(() => {
+        document.getElementById("resultText").innerText =
+          `🪜 사다리 결과: ${label} (지급: ${payout}코인)`;
+
+        // ✅ 자동 종료 X → 버튼으로 돌아가기
+        showBackButton();
+      }, 400);
+
+      return;
+    }
+
+    const seg = segments[segIndex];
+    const duration = (seg.type === "down") ? 320 : 220; // 3~4초 느낌
+
+    const sx = seg.x1, sy = seg.y1, ex = seg.x2, ey = seg.y2;
+    const startTime = performance.now();
+
+    function frame(now) {
+      const t = Math.min(1, (now - startTime) / duration);
+      const bx = sx + (ex - sx) * t;
+      const by = sy + (ey - sy) * t;
+
+      const current = highlighted.concat([{ x1: sx, y1: sy, x2: bx, y2: by }]);
+      drawLadder(xPos, stepY, ladderRungs, ladderLabels, current, { x: bx, y: by }, null);
+
+      if (t < 1) requestAnimationFrame(frame);
+      else {
+        highlighted.push({ x1: sx, y1: sy, x2: ex, y2: ey });
+        segIndex++;
+        animateNextSegment();
+      }
+    }
+
+    requestAnimationFrame(frame);
+  }
+}
+</script>
+</body>
+</html>
